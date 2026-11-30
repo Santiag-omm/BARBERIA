@@ -18,12 +18,6 @@ npm run dev
 
 Al cambiar la lógica de disponibilidad o configuración de reservas, vuelve a ejecutar `supabase/schema.sql` para aplicar las actualizaciones de base de datos.
 
-## Cierre de caja
-
-En un proyecto Supabase existente, ejecuta `supabase/migrations/20261129_cash_closures.sql` en SQL Editor antes de usar **Administración > Caja**. El personal puede registrar o anular gastos en efectivo y guardar cierres diarios, semanales (lunes a domingo) o mensuales.
-
-El ingreso es la suma de las citas con estado `completada` según la fecha de la cita; se consideran cobradas íntegramente en efectivo. El efectivo esperado es el fondo inicial más ingresos menos gastos; la diferencia es el efectivo contado menos el esperado. Cada cierre guarda una fotografía independiente, por lo que un cierre semanal puede incluir movimientos ya incluidos en cierres diarios y los cambios posteriores no modifican cierres anteriores. Se pueden guardar varias fotografías del mismo periodo.
-
 La clave `anon` puede estar en el navegador; no incluyas una `service_role` en Vercel ni en archivos frontend. La seguridad de los datos debe aplicarse con políticas RLS de Supabase cuando se conecte una base de datos.# React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
