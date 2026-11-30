@@ -312,10 +312,14 @@ export default function CashRegister({ appointments, today }) {
             value={date}
             onChange={(e) => e.target.value && setDate(e.target.value)}
             aria-label="Seleccionar fecha de corte"
-            className="dark-input !mt-0 w-auto py-2 text-xs"
+            className="border border-[#c9a84c]/25 bg-[#0f0e0c] px-3 py-2 text-xs text-[#f5f5f5] outline-none focus:border-[#c9a84c]"
           />
           {date !== today && (
-            <button type="button" onClick={() => setDate(today)} className="plain-button py-2">
+            <button
+              type="button"
+              onClick={() => setDate(today)}
+              className="border border-[#c9a84c]/25 px-3 py-2 text-xs font-medium text-[#c9a84c] transition hover:border-[#c9a84c] hover:bg-[#c9a84c]/10"
+            >
               Ir a hoy
             </button>
           )}
@@ -534,7 +538,10 @@ export default function CashRegister({ appointments, today }) {
                 </label>
               )}
               <div className="sm:col-span-3">
-                <button disabled={busy} className="plain-button flex items-center gap-1.5 py-2 text-[#c9a84c] hover:bg-[#c9a84c]/10 disabled:opacity-50">
+                <button
+                  disabled={busy}
+                  className="inline-flex items-center gap-1.5 border border-[#c9a84c]/35 bg-[#c9a84c]/10 px-3.5 py-2 text-xs font-semibold text-[#c9a84c] transition hover:border-[#c9a84c] hover:bg-[#c9a84c] hover:text-[#0f0e0c] disabled:opacity-50"
+                >
                   <Plus size={15} /> Registrar gasto
                 </button>
               </div>

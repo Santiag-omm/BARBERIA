@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Edit3, LayoutDashboard, LockKeyhole, Plus, Scissors, Settings2, Trash2, Users, Wallet, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Edit3, LayoutDashboard, LockKeyhole, Plus, RotateCcw, Scissors, Settings2, Trash2, Users, Wallet, X } from 'lucide-react'
 import { isSupabaseConfigured, supabase } from './supabase'
 import CashRegister from './CashRegister'
 
@@ -284,16 +284,269 @@ function MonthlyScheduleEditor({ selectedMonth, setSelectedMonth, initialTimes, 
     </section>
   )
 }
+const appointmentSortMinutes = (time) => {
+  if (!time || time === walkInLabel) return 9999
+  const mins = toMinutes(time)
+  return Number.isFinite(mins) ? mins : 9999
+}
+
+function AppointmentsSection({ appointments, clearCancelledAppointments, setModal }) {
+  const [panel, setPanel] = useState('activas')
+
+  const activeItems = appointments
+    .filter((item) => item.status === 'pendiente' || item.status === 'confirmada')
+    .sort((a, b) => a.date.localeCompare(b.date) || appointmentSortMinutes(a.time) - appointmentSortMinutes(b.time))
+
+  const completedItems = appointments
+    .filter((item) => item.status === 'completada')
+    .sort((a, b) => b.date.localeCompare(a.date) || appointmentSortMinutes(b.time) - appointmentSortMinutes(a.time))
+
+  const cancelledItems = appointments
+    .filter((item) => item.status === 'cancelada')
+    .sort((a, b) => b.date.localeCompare(a.date) || appointmentSortMinutes(b.time) - appointmentSortMinutes(a.time))
+
+  const pendingCount = activeItems.filter((item) => item.status === 'pendiente').length
+  const confirmedCount = activeItems.length - pendingCount
+
+  const panels = [
+    { id: 'activas', label: 'Activas', count: activeItems.length },
+    { id: 'completadas', label: 'Completadas', count: completedItems.length },
+    { id: 'canceladas', label: 'Canceladas', count: cancelledItems.length },
+  ]
+
+  const currentItems = panel === 'activas' ? activeItems : panel === 'completadas' ? completedItems : cancelledItems
+  const panelMeta =
+    panel === 'activas'
+      ? {
+          title: 'Pendientes y confirmadas',
+          subtitle: `${pendingCount} ${pendingCount === 1 ? 'pendiente' : 'pendientes'} · ${confirmedCount} ${confirmedCount === 1 ? 'confirmada' : 'confirmadas'}`,
+          empty: 'No hay citas pendientes ni confirmadas en este momento.',
+        }
+      : panel === 'completadas'
+        ? {
+            title: 'Historial de citas completadas',
+            subtitle: 'Ordenadas de la más reciente a la más antigua.',
+            empty: 'Aún no hay citas marcadas como completadas.',
+          }
+        : {
+            title: 'Citas canceladas',
+            subtitle: 'Reservas canceladas que ya liberaron su horario.',
+            empty: 'No hay citas canceladas.',
+          }
+
+  return (
+    <>
+      <SectionHeader
+        title="Citas"
+        text="Gestiona tus reservas activas sin mezclar el historial."
+        action={
+          cancelledItems.length > 0 && (
+            <button
+              type="button"
+              onClick={clearCancelledAppointments}
+              className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded border border-[#e77b71]/45 bg-[#e77b71]/10 px-3.5 py-2 text-xs font-semibold text-[#e77b71] transition hover:border-[#e77b71] hover:bg-[#e77b71] hover:text-[#1a1916]"
+            >
+              <Trash2 size={15} className="shrink-0" />
+              <span>Limpiar canceladas</span>
+            </button>
+          )
+        }
+      />
+
+      <div className="mb-5 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
+        {panels.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setPanel(item.id)}
+            className={`flex items-center justify-center gap-2 border px-3 py-2.5 text-xs font-semibold transition sm:px-4 ${
+              panel === item.id
+                ? 'border-[#c9a84c] bg-[#c9a84c] text-[#0f0e0c]'
+                : 'border-[#c9a84c]/25 bg-[#1a1916] text-[#a0a0a0] hover:border-[#c9a84c] hover:text-[#f5f5f5]'
+            }`}
+          >
+            <span>{item.label}</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                panel === item.id ? 'bg-[#0f0e0c]/20 text-[#0f0e0c]' : 'bg-[#0f0e0c] text-[#c9a84c]'
+              }`}
+            >
+              {item.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <section className="rounded border border-[#c9a84c]/20 bg-[#1a1916]">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#c9a84c]/15 px-4 py-3.5 sm:px-5">
+          <h2 className="font-serif text-xl text-[#f5f5f5]">{panelMeta.title}</h2>
+          <span className="text-xs text-[#a0a0a0]">{panelMeta.subtitle}</span>
+        </div>
+
+        {currentItems.length === 0 ? (
+          <p className="px-5 py-8 text-center text-sm text-[#a0a0a0]">{panelMeta.empty}</p>
+        ) : (
+          <div className="divide-y divide-[#c9a84c]/15">
+            {currentItems.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
+                    <strong className="truncate text-sm text-[#f5f5f5] sm:text-base">{item.client}</strong>
+                    <div className="flex items-center gap-1.5">
+                      {item.date === todayValue && panel === 'activas' && (
+                        <span className="border border-[#c9a84c]/40 bg-[#c9a84c]/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#c9a84c]">
+                          Hoy
+                        </span>
+                      )}
+                      <StatusBadge status={item.status} />
+                    </div>
+                  </div>
+
+                  <p className="mt-1 text-xs text-[#a0a0a0]">
+                    <span className="text-[#f5f5f5]">{item.service}</span> · {item.barber} ·{' '}
+                    <strong className="font-semibold text-[#c9a84c]">{currency.format(item.price)}</strong>
+                  </p>
+
+                  <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#a0a0a0]">
+                    <span className="font-medium text-[#c9a84c]">
+                      {dateLabel(item.date)} · {item.time === walkInLabel ? walkInLabel : `${item.time} h`}
+                    </span>
+                    <span>{item.phone || 'Sin teléfono'}</span>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 border-t border-[#c9a84c]/10 pt-2.5 sm:shrink-0 sm:border-t-0 sm:pt-0">
+                  {item.status === 'pendiente' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModal({
+                          type: 'status-appointment',
+                          item,
+                          nextStatus: 'confirmada',
+                          title: '¿Confirmar cita?',
+                          description: `Pasar la cita de ${item.client} (${dateLabel(item.date)} · ${item.time === walkInLabel ? walkInLabel : `${item.time} h`}) a confirmada.`,
+                          confirmLabel: 'Sí, confirmar',
+                        })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1.5 border border-[#7db6e6]/50 bg-[#7db6e6]/10 px-3 py-2 text-xs font-semibold text-[#7db6e6] transition hover:bg-[#7db6e6] hover:text-[#0f0e0c] sm:flex-initial"
+                    >
+                      <Check size={14} /> Confirmar
+                    </button>
+                  )}
+                  {item.status === 'confirmada' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setModal({
+                            type: 'status-appointment',
+                            item,
+                            nextStatus: 'completada',
+                            title: '¿Marcar como completada?',
+                            description: `La cita de ${item.client} (${item.service} · ${currency.format(item.price)}) pasará a Completadas y se sumará al corte de caja.`,
+                            confirmLabel: 'Sí, completar',
+                          })
+                        }
+                        className="flex flex-1 items-center justify-center gap-1.5 border border-[#75b88b]/50 bg-[#75b88b]/10 px-3 py-2 text-xs font-semibold text-[#75b88b] transition hover:bg-[#75b88b] hover:text-[#0f0e0c] sm:flex-initial"
+                      >
+                        <Check size={14} /> Completar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setModal({
+                            type: 'status-appointment',
+                            item,
+                            nextStatus: 'pendiente',
+                            title: '¿Regresar a pendiente?',
+                            description: `La cita de ${item.client} volverá al estado pendiente.`,
+                            confirmLabel: 'Sí, regresar',
+                          })
+                        }
+                        className="flex items-center justify-center gap-1.5 border border-[#c9a84c]/35 px-3 py-2 text-xs font-medium text-[#c9a84c] transition hover:bg-[#c9a84c] hover:text-[#0f0e0c]"
+                        title="Regresar a pendiente"
+                      >
+                        <RotateCcw size={13} /> A pendiente
+                      </button>
+                    </>
+                  )}
+                  {(item.status === 'pendiente' || item.status === 'confirmada') && (
+                    <button
+                      type="button"
+                      onClick={() => setModal({ type: 'appointment', item })}
+                      className="flex items-center justify-center gap-1.5 border border-[#e77b71]/40 px-3 py-2 text-xs font-medium text-[#e77b71] transition hover:bg-[#e77b71] hover:text-[#1a1916]"
+                    >
+                      <X size={14} /> Cancelar
+                    </button>
+                  )}
+                  {item.status === 'completada' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModal({
+                          type: 'status-appointment',
+                          item,
+                          nextStatus: 'confirmada',
+                          title: '¿Regresar a confirmada?',
+                          description: `La cita de ${item.client} volverá al panel de Activas como confirmada y dejará de contarse en el corte de caja hasta que se vuelva a completar.`,
+                          confirmLabel: 'Sí, regresar',
+                        })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1.5 border border-[#c9a84c]/45 bg-[#c9a84c]/10 px-3 py-2 text-xs font-semibold text-[#c9a84c] transition hover:bg-[#c9a84c] hover:text-[#0f0e0c] sm:flex-initial"
+                    >
+                      <RotateCcw size={14} /> Regresar a confirmada
+                    </button>
+                  )}
+                  {item.status === 'cancelada' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setModal({
+                          type: 'status-appointment',
+                          item,
+                          nextStatus: 'confirmada',
+                          title: '¿Restaurar cita?',
+                          description: `La cita cancelada de ${item.client} (${dateLabel(item.date)} · ${item.time === walkInLabel ? walkInLabel : `${item.time} h`}) volverá al panel de Activas como confirmada.`,
+                          confirmLabel: 'Sí, restaurar',
+                        })
+                      }
+                      className="flex flex-1 items-center justify-center gap-1.5 border border-[#c9a84c]/45 bg-[#c9a84c]/10 px-3 py-2 text-xs font-semibold text-[#c9a84c] transition hover:bg-[#c9a84c] hover:text-[#0f0e0c] sm:flex-initial"
+                    >
+                      <RotateCcw size={14} /> Restaurar
+                    </button>
+                  )}
+                  {(item.status === 'completada' || item.status === 'cancelada') && (
+                    <button
+                      type="button"
+                      onClick={() => setModal({ type: 'delete-appointment', item })}
+                      className="flex items-center justify-center gap-1.5 border border-[#e77b71]/40 px-3 py-2 text-xs font-medium text-[#e77b71] transition hover:bg-[#e77b71] hover:text-[#1a1916]"
+                    >
+                      <Trash2 size={14} /> Eliminar
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </>
+  )
+}
 function AdminPanel({ services, setServices, barbers, setBarbers, appointments, setAppointments, updateAppointment, saveCatalogItem, deleteCatalogItem, clearCancelledAppointments, deleteAppointment, bookingSettings, setBookingSettings, saveBookingSettings, closedDates, addClosedDate, removeClosedDate, monthlySchedules, saveMonthlySchedule, onExit }) {
-  const [tab, setTab] = useState('Dashboard'); const [statusFilter, setStatusFilter] = useState('todas'); const [modal, setModal] = useState(null); const [schedule, setSchedule] = useState({ start: '10:00', end: '20:00', days: [true, true, true, true, true, true, false] }); const [closedDateDraft, setClosedDateDraft] = useState('')
+  const [tab, setTab] = useState('Dashboard'); const [modal, setModal] = useState(null); const [schedule, setSchedule] = useState({ start: '10:00', end: '20:00', days: [true, true, true, true, true, true, false] }); const [closedDateDraft, setClosedDateDraft] = useState('')
   const tabs = [['Dashboard', LayoutDashboard], ['Citas', CalendarDays], ['Servicios', Scissors], ['Barberos', Users], ['Horarios', Settings2], ['Corte de caja', Wallet]]
   const save = async (event) => { event.preventDefault(); const form = new FormData(event.currentTarget); const type = modal.type; const item = type === 'service' ? { id: modal.item?.id, name: form.get('name'), price: Number(form.get('price')), duration: Number(form.get('duration')), active: modal.item?.active ?? true } : { id: modal.item?.id, name: form.get('name'), specialty: form.get('specialty'), initials: form.get('name').split(' ').map((part) => part[0]).join('').slice(0, 2), color: modal.item?.color || 'bg-amber-700', isApprentice: form.get('isApprentice') === 'on' }; const savedItem = await saveCatalogItem(type, item); if (!savedItem) return; if (type === 'service') setServices((items) => modal.item ? items.map((current) => current.id === savedItem.id ? savedItem : current) : [...items, savedItem]); else setBarbers((items) => modal.item ? items.map((current) => current.id === savedItem.id ? savedItem : current) : [...items, savedItem]); setModal(null) }
-  const remove = async () => { if (modal.type === 'appointment') await updateAppointment(modal.item.id, 'cancelada'); if (modal.type === 'delete-appointment') await deleteAppointment(modal.item.id); if (modal.type === 'delete-service') { if (await deleteCatalogItem('service', modal.item.id)) setServices((items) => items.filter((item) => item.id !== modal.item.id)) } if (modal.type === 'delete-barber') { if (await deleteCatalogItem('barber', modal.item.id)) setBarbers((items) => items.filter((item) => item.id !== modal.item.id)) } setModal(null) }
+  const remove = async () => { if (modal.type === 'status-appointment') await updateAppointment(modal.item.id, modal.nextStatus); if (modal.type === 'appointment') await updateAppointment(modal.item.id, 'cancelada'); if (modal.type === 'delete-appointment') await deleteAppointment(modal.item.id); if (modal.type === 'delete-service') { if (await deleteCatalogItem('service', modal.item.id)) setServices((items) => items.filter((item) => item.id !== modal.item.id)) } if (modal.type === 'delete-barber') { if (await deleteCatalogItem('barber', modal.item.id)) setBarbers((items) => items.filter((item) => item.id !== modal.item.id)) } setModal(null) }
   const submitBookingSettings = async (event) => { event.preventDefault(); await saveBookingSettings(bookingSettings) }
   const submitClosedDate = async (event) => { event.preventDefault(); if (!closedDateDraft || closedDates.includes(closedDateDraft)) return; if (await addClosedDate(closedDateDraft)) setClosedDateDraft('') }
   return <div className="min-h-screen"><header className="border-b border-[#c9a84c]/20 bg-[#1a1916]"><div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:gap-6 sm:py-5"><div className="flex items-center justify-between gap-3 sm:contents"><Brand /><button onClick={onExit} className="header-action sm:order-3"><Scissors size={16} /> Vista cliente</button></div><nav aria-label="Secciones administrativas" className="grid w-full grid-cols-2 gap-1 sm:order-2 sm:flex sm:w-auto sm:flex-1 sm:gap-1 sm:overflow-x-auto">{tabs.map(([name, Icon]) => <button key={name} onClick={() => setTab(name)} className={`admin-tab ${tab === name ? 'active' : ''}`}><Icon size={16} /> {name}</button>)}</nav></div></header><div className="mx-auto max-w-7xl px-4 py-6 sm:px-5 sm:py-9">
     {tab === 'Dashboard' && <Dashboard appointments={appointments} />}
-    {tab === 'Citas' && <><SectionHeader title="Citas" text="Organiza y administra el calendario de reservas." action={appointments.some((item) => item.status === 'cancelada') && <button onClick={clearCancelledAppointments} className="icon-button danger flex items-center gap-2 px-3"><Trash2 size={15} /> Limpiar canceladas</button>} /><div className="mb-5 flex flex-wrap gap-2">{['todas', 'pendiente', 'confirmada', 'completada', 'cancelada'].map((status) => <button key={status} onClick={() => setStatusFilter(status)} className={`filter ${statusFilter === status ? 'active' : ''}`}>{status}</button>)}</div><div className="overflow-x-auto rounded border border-[#c9a84c]/20 bg-[#1a1916]"><table><thead><tr><th>Cliente</th><th>Servicio</th><th>Fecha</th><th>Estado</th><th></th></tr></thead><tbody>{appointments.filter((item) => statusFilter === 'todas' || item.status === statusFilter).map((item) => <tr key={item.id}><td><strong>{item.client}</strong><span>{item.phone || 'Sin teléfono registrado'}</span></td><td>{item.service}<span>{item.barber}</span></td><td>{dateLabel(item.date)}<span>{item.time} h</span></td><td><StatusBadge status={item.status} /></td><td><div className="flex gap-2">{['pendiente', 'confirmada'].includes(item.status) && <button onClick={() => updateAppointment(item.id, item.status === 'pendiente' ? 'confirmada' : 'completada')} className="icon-button" title={item.status === 'pendiente' ? 'Confirmar cita' : 'Marcar como completada'}><Check size={15} /></button>}{item.status === 'completada' ? <button onClick={() => setModal({ type: 'delete-appointment', item })} className="icon-button danger" title="Eliminar"><Trash2 size={15} /></button> : item.status !== 'cancelada' && <button onClick={() => setModal({ type: 'appointment', item })} className="icon-button danger" title="Cancelar cita"><X size={15} /></button>}</div></td></tr>)}</tbody></table></div></>}
+    {tab === 'Citas' && <AppointmentsSection appointments={appointments} clearCancelledAppointments={clearCancelledAppointments} setModal={setModal} />}
     {tab === 'Servicios' && <><SectionHeader title="Servicios" text="Catálogo y disponibilidad de tus experiencias." action={<button onClick={() => setModal({ type: 'service' })} className="gold-button"><Plus size={16} /> Nuevo servicio</button>} /><div className="grid gap-3 md:grid-cols-2">{services.map((item) => <div className="list-card" key={item.id}><div><h3 className="font-serif text-xl">{item.name}</h3><p className="mt-1 text-sm text-[#a0a0a0]">{currency.format(item.price)} · {item.duration} min.</p></div><div className="flex items-center gap-2"><button onClick={async () => { const savedItem = await saveCatalogItem('service', { ...item, active: !item.active }); if (savedItem) setServices((items) => items.map((current) => current.id === savedItem.id ? savedItem : current)) }} className={`switch ${item.active ? 'on' : ''}`}><span /></button><button onClick={() => setModal({ type: 'service', item })} className="icon-button"><Edit3 size={15} /></button><button onClick={() => setModal({ type: 'delete-service', item })} className="icon-button danger"><Trash2 size={15} /></button></div></div>)}</div></>}
     {tab === 'Barberos' && <><SectionHeader title="Barberos" text="Administra el equipo y sus especialidades." action={<button onClick={() => setModal({ type: 'barber' })} className="gold-button"><Plus size={16} /> Nuevo barbero</button>} /><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{barbers.map((item) => <div className="rounded border border-[#c9a84c]/20 bg-[#1a1916] p-5" key={item.id}><div className="flex items-start justify-between"><div className={`grid h-14 w-14 place-items-center rounded-full ${item.color} font-serif text-lg`}>{item.initials}</div><div className="flex gap-2"><button onClick={() => setModal({ type: 'barber', item })} className="icon-button"><Edit3 size={15} /></button><button onClick={() => setModal({ type: 'delete-barber', item })} className="icon-button danger"><Trash2 size={15} /></button></div></div><h3 className="mt-5 font-serif text-2xl">{item.name}</h3><p className="mt-1 text-sm text-[#c9a84c]">{item.specialty}</p>{item.isApprentice && <span className="mt-2 inline-block rounded-full border border-[#c9a84c]/40 px-2 py-0.5 text-[10px] uppercase tracking-wider text-[#c9a84c]">Aprendiz</span>}</div>)}</div></>}
     {tab === 'Horarios' && <><SectionHeader title="Horarios" text="Configura la disponibilidad general de la barbería." /><div className="grid max-w-2xl gap-5"><MonthlyScheduleSection monthlySchedules={monthlySchedules} saveMonthlySchedule={saveMonthlySchedule} /><div className="rounded border border-[#c9a84c]/20 bg-[#1a1916] p-6"><h2 className="font-serif text-2xl">Días de atención</h2><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((day, index) => <button key={day} onClick={() => setSchedule({ ...schedule, days: schedule.days.map((x, n) => n === index ? !x : x) })} className={`day-button ${schedule.days[index] ? 'active' : ''}`}>{day}<span>{schedule.days[index] ? 'Abierto' : 'Cerrado'}</span></button>)}</div><div className="mt-8 grid gap-4 sm:grid-cols-2"><label className="form-label">Apertura<input type="time" value={schedule.start} onChange={(e) => setSchedule({ ...schedule, start: e.target.value })} className="dark-input" /></label><label className="form-label">Cierre<input type="time" value={schedule.end} onChange={(e) => setSchedule({ ...schedule, end: e.target.value })} className="dark-input" /></label></div><button className="gold-button mt-7">Guardar horarios <Check size={16} /></button></div><form onSubmit={submitBookingSettings} className="rounded border border-[#c9a84c]/20 bg-[#1a1916] p-6"><h2 className="font-serif text-2xl">Anticipación para reservar</h2><p className="mt-2 text-sm text-[#a0a0a0]">Activa un límite de meses para definir hasta cuándo pueden agendar citas.</p><label className="mt-5 flex items-center justify-between gap-4 text-sm"><span>Limitar meses para agendar</span><input type="checkbox" checked={bookingSettings.limitMonths} onChange={(event) => setBookingSettings((current) => ({ ...current, limitMonths: event.target.checked }))} /></label>{bookingSettings.limitMonths && <label className="form-label mt-5">Máximo de meses<input type="number" min="1" max="12" value={bookingSettings.maxMonths} onChange={(event) => setBookingSettings((current) => ({ ...current, maxMonths: Math.min(12, Math.max(1, Number(event.target.value) || 1)) }))} className="dark-input" /></label>}<button className="gold-button mt-6">Guardar límite <Check size={16} /></button></form><section className="rounded border border-[#c9a84c]/20 bg-[#1a1916] p-6"><h2 className="font-serif text-2xl">Fechas no laborables</h2><p className="mt-2 text-sm text-[#a0a0a0]">Cierra fechas específicas, por ejemplo durante las fiestas de diciembre.</p><form onSubmit={submitClosedDate} className="mt-5 flex flex-wrap gap-3"><input type="date" min={todayValue} value={closedDateDraft} onChange={(event) => setClosedDateDraft(event.target.value)} required className="dark-input min-w-48 flex-1" /><button className="gold-button"><Plus size={16} /> Agregar fecha</button></form><ul className="mt-5 divide-y divide-[#c9a84c]/10">{closedDates.map((date) => <li key={date} className="flex items-center justify-between gap-4 py-3 text-sm"><span>{dateLabel(date)}</span><button type="button" onClick={() => removeClosedDate(date)} className="icon-button danger" title="Volver a habilitar fecha"><Trash2 size={15} /></button></li>)}{closedDates.length === 0 && <li className="py-3 text-sm text-[#a0a0a0]">No hay fechas desactivadas.</li>}</ul></section></div></>}
@@ -301,7 +554,91 @@ function AdminPanel({ services, setServices, barbers, setBarbers, appointments, 
   </div>{modal && <EntityModal modal={modal} setModal={setModal} onSave={save} onDelete={remove} />}</div>
 }
 function Dashboard({ appointments }) { const done = appointments.filter((x) => x.status === 'completada'); const todayAppointments = appointments.filter((x) => x.date === todayValue && x.status !== 'cancelada'); const stats = [['Citas hoy', todayAppointments.length, CalendarDays], ['Citas pendientes', appointments.filter((x) => x.status === 'pendiente').length, Clock3], ['Ingresos completados', currency.format(done.reduce((sum, x) => sum + x.price, 0)), Scissors]]; return <><SectionHeader title="Buenos días, equipo." text={`Agenda de hoy: ${dateLabel(todayValue)}.`} /><div className="grid gap-4 md:grid-cols-3">{stats.map(([label, value, Icon]) => <div key={label} className="stat-card"><Icon className="text-[#c9a84c]" size={20} /><p className="mt-6 text-sm text-[#a0a0a0]">{label}</p><strong className="mt-1 block font-serif text-3xl">{value}</strong></div>)}</div><div className="mt-7 rounded border border-[#c9a84c]/20 bg-[#1a1916] p-6"><h2 className="font-serif text-2xl">Citas de hoy</h2><div className="mt-4 divide-y divide-[#c9a84c]/10">{todayAppointments.length ? todayAppointments.map((item) => <div key={item.id} className="flex items-center justify-between py-4 text-sm"><div><strong>{item.client}</strong><p className="mt-1 text-[#a0a0a0]">{item.service} con {item.barber}</p></div><span className="text-[#c9a84c]">{item.time}</span></div>) : <p className="py-5 text-sm text-[#a0a0a0]">No hay citas programadas para hoy.</p>}</div></div></> }
-function EntityModal({ modal, setModal, onSave, onDelete }) { const deleteMode = modal.type.startsWith('delete') || modal.type === 'appointment'; const service = modal.type === 'service'; return <div className="modal-backdrop"><div className="modal"><button onClick={() => setModal(null)} className="absolute right-5 top-5 text-[#a0a0a0]"><X size={20} /></button><h2 className="font-serif text-3xl">{deleteMode ? '¿Confirmar acción?' : modal.item ? `Editar ${service ? 'servicio' : 'barbero'}` : `Nuevo ${service ? 'servicio' : 'barbero'}`}</h2>{deleteMode ? <><p className="mt-3 text-sm text-[#a0a0a0]">{modal.type === 'appointment' ? `Cancelar la cita de ${modal.item.client}?` : modal.type === 'delete-appointment' ? `Eliminar la cita de ${modal.item.client}? Esta acción no se puede deshacer.` : `Eliminar “${modal.item.name}”? Esta acción no se puede deshacer.`}</p><div className="mt-7 flex justify-end gap-3"><button onClick={() => setModal(null)} className="plain-button">Volver</button><button onClick={onDelete} className="danger-button">{modal.type === 'appointment' ? 'Cancelar cita' : 'Eliminar'}</button></div></> : <form onSubmit={onSave} className="mt-6 grid gap-4"><label className="form-label">{service ? 'Nombre del servicio' : 'Nombre completo'}<input name="name" defaultValue={modal.item?.name} required className="dark-input" /></label>{service ? <div className="grid grid-cols-2 gap-4"><label className="form-label">Precio (MXN)<input name="price" type="number" min="0" defaultValue={modal.item?.price} required className="dark-input" /></label><label className="form-label">Duración (min.)<input name="duration" type="number" min="5" defaultValue={modal.item?.duration} required className="dark-input" /></label></div> : <label className="form-label">Especialidad<input name="specialty" defaultValue={modal.item?.specialty} required className="dark-input" /></label>}{!service && <label className="flex items-center gap-2 text-sm text-[#f5f5f5]"><input type="checkbox" name="isApprentice" defaultChecked={modal.item?.isApprentice} className="h-4 w-4 accent-[#c9a84c]" /> Es aprendiz</label>}<div className="mt-3 flex justify-end gap-3"><button type="button" onClick={() => setModal(null)} className="plain-button">Cancelar</button><button className="gold-button">Guardar <Check size={16} /></button></div></form>}</div></div> }
+function EntityModal({ modal, setModal, onSave, onDelete }) {
+  const statusMode = modal.type === 'status-appointment'
+  const deleteMode = modal.type.startsWith('delete') || modal.type === 'appointment'
+  const service = modal.type === 'service'
+  return (
+    <div className="modal-backdrop">
+      <div className="modal">
+        <button onClick={() => setModal(null)} className="absolute right-5 top-5 text-[#a0a0a0]">
+          <X size={20} />
+        </button>
+        <h2 className="font-serif text-3xl">
+          {statusMode ? modal.title : deleteMode ? '¿Confirmar acción?' : modal.item ? `Editar ${service ? 'servicio' : 'barbero'}` : `Nuevo ${service ? 'servicio' : 'barbero'}`}
+        </h2>
+        {statusMode ? (
+          <>
+            <p className="mt-3 text-sm leading-6 text-[#a0a0a0]">{modal.description}</p>
+            <div className="mt-7 flex justify-end gap-3">
+              <button onClick={() => setModal(null)} className="plain-button">
+                Volver
+              </button>
+              <button onClick={onDelete} className="gold-button">
+                {modal.confirmLabel} <Check size={16} />
+              </button>
+            </div>
+          </>
+        ) : deleteMode ? (
+          <>
+            <p className="mt-3 text-sm text-[#a0a0a0]">
+              {modal.type === 'appointment'
+                ? `¿Cancelar la cita de ${modal.item.client}?`
+                : modal.type === 'delete-appointment'
+                  ? `¿Eliminar la cita de ${modal.item.client}? Esta acción no se puede deshacer.`
+                  : `¿Eliminar “${modal.item.name}”? Esta acción no se puede deshacer.`}
+            </p>
+            <div className="mt-7 flex justify-end gap-3">
+              <button onClick={() => setModal(null)} className="plain-button">
+                Volver
+              </button>
+              <button onClick={onDelete} className="danger-button">
+                {modal.type === 'appointment' ? 'Cancelar cita' : 'Eliminar'}
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={onSave} className="mt-6 grid gap-4">
+            <label className="form-label">
+              {service ? 'Nombre del servicio' : 'Nombre completo'}
+              <input name="name" defaultValue={modal.item?.name} required className="dark-input" />
+            </label>
+            {service ? (
+              <div className="grid grid-cols-2 gap-4">
+                <label className="form-label">
+                  Precio (MXN)
+                  <input name="price" type="number" min="0" defaultValue={modal.item?.price} required className="dark-input" />
+                </label>
+                <label className="form-label">
+                  Duración (min.)
+                  <input name="duration" type="number" min="5" defaultValue={modal.item?.duration} required className="dark-input" />
+                </label>
+              </div>
+            ) : (
+              <label className="form-label">
+                Especialidad
+                <input name="specialty" defaultValue={modal.item?.specialty} required className="dark-input" />
+              </label>
+            )}
+            {!service && (
+              <label className="flex items-center gap-2 text-sm text-[#f5f5f5]">
+                <input type="checkbox" name="isApprentice" defaultChecked={modal.item?.isApprentice} className="h-4 w-4 accent-[#c9a84c]" /> Es aprendiz
+              </label>
+            )}
+            <div className="mt-3 flex justify-end gap-3">
+              <button type="button" onClick={() => setModal(null)} className="plain-button">
+                Cancelar
+              </button>
+              <button className="gold-button">
+                Guardar <Check size={16} />
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
 function SuccessModal({ appointment, onClose }) {
   const isWalkIn = appointment.time === walkInLabel
   return <div className="modal-backdrop"><div className="modal text-center"><div className="success-check mx-auto grid h-20 w-20 place-items-center rounded-full border-2 border-[#c9a84c] text-[#c9a84c]"><Check size={39} /></div><p className="mt-7 text-xs font-bold uppercase tracking-[.2em] text-[#c9a84c]">Reserva confirmada</p><h2 className="mt-2 font-serif text-4xl">Nos vemos pronto.</h2><p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-[#a0a0a0]">Tu cita ha sido registrada. Te esperamos para disfrutar una experiencia a tu medida.</p><div className="mt-6 grid gap-3 text-left"><div className="flex items-start gap-3 rounded border border-[#c9a84c]/30 bg-[#c9a84c]/10 p-4"><Clock3 className="mt-0.5 shrink-0 text-[#c9a84c]" size={18} /><p className="text-sm leading-6"><strong className="text-[#c9a84c]">{isWalkIn ? 'Atención por orden de llegada' : 'Llega 5 minutos antes de tu cita.'}</strong>{!isWalkIn && ' Si llegas tarde, tu horario pasará a estar disponible para otro cliente.'}</p></div><div className="flex items-start gap-3 rounded border border-[#c9a84c]/30 bg-[#c9a84c]/10 p-4"><CalendarDays className="mt-0.5 shrink-0 text-[#c9a84c]" size={18} /><p className="text-sm leading-6"><strong className="text-[#c9a84c]">Recuerda tu cita:</strong> {dateLabel(appointment.date)}{isWalkIn ? ', te esperamos en la barbería.' : ` a las ${appointment.time}.`}</p></div></div><button onClick={onClose} className="gold-button mx-auto mt-8">Listo</button></div></div>
@@ -467,7 +804,15 @@ export default function App() {
   const updateAppointment = async (id, status) => {
     if (!supabase) { setAppointments((items) => items.map((item) => item.id === id ? { ...item, status } : item)); return }
     const { data, error } = await supabase.from('appointments').update({ status }).eq('id', id).select().single()
-    if (!error) setAppointments((items) => items.map((item) => item.id === id ? toAppointment(data) : item))
+    if (error) {
+      window.alert(
+        error.code === '23505' || error.code === '23P01'
+          ? 'No fue posible restaurar la cita porque otro cliente ya reservó ese mismo horario.'
+          : `No fue posible actualizar el estado de la cita. ${error.message || ''}`
+      )
+      return
+    }
+    setAppointments((items) => items.map((item) => item.id === id ? toAppointment(data) : item))
   }
   const saveCatalogItem = async (type, item) => {
     if (!supabase) return { ...item, id: item.id || Date.now() }
